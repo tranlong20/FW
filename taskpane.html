@@ -22,8 +22,40 @@
     .header h1 { font-size: 14.5px; font-weight: 700; letter-spacing: -0.2px; }
     .header span { font-size: 10.5px; background: rgba(255,255,255,0.18); padding: 2px 6px; border-radius: 4px; }
     .tabs { display: flex; gap: 3px; margin-bottom: 10px; background: #e2e8f0; padding: 3px; border-radius: 7px; }
-    .tab { flex: 1; text-align: center; padding: 6px 4px; border-radius: 5px; cursor: pointer; font-weight: 600; font-size: 11.5px; color: var(--muted); border: none; background: transparent; transition: 0.15s; }
+    .tab { flex: 1; text-align: center; padding: 6px 2px; border-radius: 5px; cursor: pointer; font-weight: 600; font-size: 11px; color: var(--muted); border: none; background: transparent; transition: 0.15s; white-space: nowrap; }
     .tab.active { background: var(--card); color: var(--primary); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+    .tab-badge { display: inline-block; background: #ef4444; color: #fff; font-size: 9.5px; font-weight: 700; padding: 0 5px; border-radius: 999px; margin-left: 2px; line-height: 14px; vertical-align: middle; }
+
+    /* Giao diện Soát chính tả gọn cho taskpane bên phải */
+    .spell-shell { background: var(--card); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+    .spell-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-bottom: 1px solid var(--border); background: #f8fafc; gap: 6px; }
+    .spell-title-wrap { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 12.5px; color: #0f172a; }
+    .spell-badge { background: #ef4444; color: #fff; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; min-width: 20px; text-align: center; }
+    .spell-tools { display: flex; align-items: center; gap: 4px; }
+    .spell-tool-btn { border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 5px; padding: 4px 7px; font-size: 11px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
+    .spell-tool-btn:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
+    .spell-tool-btn.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .spell-tool-btn.primary:hover { background: var(--primary-hover); }
+    .spell-opt-bar { padding: 6px 10px; border-bottom: 1px solid var(--border); background: #fff; }
+    .spell-opt-bar .checkbox-row { margin-bottom: 0; font-size: 11px; color: #475569; }
+    .spell-table-head { display: grid; grid-template-columns: 1.05fr 0.95fr 52px; padding: 6px 10px; background: #f1f5f9; border-bottom: 1px solid var(--border); font-size: 10.5px; font-weight: 700; color: #475569; }
+    .spell-list-body { max-height: calc(100vh - 280px); min-height: 170px; overflow-y: auto; }
+    .spell-empty { padding: 24px 12px; text-align: center; color: var(--muted); font-size: 11.5px; line-height: 1.5; }
+    .spell-row { display: grid; grid-template-columns: 1.05fr 0.95fr 52px; align-items: center; padding: 7px 10px; border-bottom: 1px solid #f1f5f9; gap: 6px; transition: background 0.12s; }
+    .spell-row:hover { background: #f8fafc; }
+    .spell-col-wrong { cursor: pointer; min-width: 0; }
+    .spell-wrong-word { color: #dc2626; font-weight: 700; font-size: 12px; word-break: break-word; }
+    .spell-ctx { color: #64748b; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+    .spell-col-suggest { color: #15803d; font-weight: 700; font-size: 12px; cursor: pointer; word-break: break-word; }
+    .spell-col-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+    .spell-icon-btn { width: 22px; height: 22px; border-radius: 50%; border: none; cursor: pointer; font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; transition: 0.12s; }
+    .spell-btn-ok { background: #16a34a; color: #fff; }
+    .spell-btn-ok:hover { background: #15803d; }
+    .spell-btn-skip { background: #e2e8f0; color: #475569; }
+    .spell-btn-skip:hover { background: #cbd5e1; color: #0f172a; }
+    .spell-footer { padding: 8px 10px; border-top: 1px solid var(--border); background: #f8fafc; }
+    .spell-footer .btn { margin-bottom: 0; }
+    .spell-footer .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .panel { display: none; }
     .panel.active { display: block; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 9px; }
@@ -60,13 +92,14 @@
 <body>
   <div class="header">
     <h1>FormatWord Pro</h1>
-    <span>v3.32 • Mac &amp; Win</span>
+    <span>v3.33 • Mac &amp; Win</span>
   </div>
 
   <div class="tabs">
     <button class="tab active" onclick="switchTab('presets', this)">Quy chuẩn</button>
     <button class="tab" onclick="switchTab('clean', this)">Dọn dẹp</button>
-    <button class="tab" onclick="switchTab('layout', this)">Trang &amp; Mục lục</button>
+    <button class="tab" onclick="switchTab('layout', this)">Trang &amp; ML</button>
+    <button class="tab" onclick="switchTab('spell', this)">Chính tả <span id="spellTabBadge" class="tab-badge" style="display:none;">0</span></button>
   </div>
 
   <!-- TAB 1: QUY CHUẨN & TÙY CHỈNH -->
@@ -448,9 +481,47 @@
 </button>
 <div id="statusV22" style="display:none;margin-top:8px;padding:8px 10px;border-radius:6px;font-size:12px;"></div></div>
 
+  <!-- TAB 4: SOÁT CHÍNH TẢ TIẾNG VIỆT -->
+  <div id="tab-spell" class="panel">
+    <div class="spell-shell">
+      <div class="spell-toolbar">
+        <div class="spell-title-wrap">
+          <span>Soát chính tả</span>
+          <span id="spellCountBadge" class="spell-badge">0</span>
+        </div>
+        <div class="spell-tools">
+          <button type="button" class="spell-tool-btn primary" onclick="scanSpellErrors()" title="Quét lỗi chính tả toàn tài liệu">↻ Quét lỗi</button>
+          <button type="button" class="spell-tool-btn" onclick="clearSpellHighlights()" title="Xóa màu tô đánh dấu lỗi trên Word">🧹</button>
+        </div>
+      </div>
+
+      <div class="spell-opt-bar">
+        <label class="checkbox-row">
+          <input type="checkbox" id="optSpellHighlight" checked />
+          <span>Tô màu lỗi trên Word (tự bỏ highlight khi sửa)</span>
+        </label>
+      </div>
+
+      <div class="spell-table-head">
+        <span>Từ lỗi</span>
+        <span>Gợi ý</span>
+        <span style="text-align:right;">Sửa</span>
+      </div>
+
+      <div id="spellListBody" class="spell-list-body">
+        <div class="spell-empty">Bấm <b>↻ Quét lỗi</b> để kiểm tra lỗi chính tả, sai vị trí dấu thanh và dính chữ trong tài liệu.</div>
+      </div>
+
+      <div class="spell-footer">
+        <button id="btnSpellFixAll" type="button" class="btn btn-primary" onclick="fixAllSpellErrors()" disabled>✓ Sửa tất cả (0)</button>
+      </div>
+    </div>
+  </div>
+
   <div id="status" class="status"></div>
-  <script src="presets.js?v=3.32"></script>
-  <script src="cover_assets.js?v=3.32"></script>
-  <script src="app.js?v=3.32"></script>
+  <script src="presets.js?v=3.33"></script>
+  <script src="cover_assets.js?v=3.33"></script>
+  <script src="spellcheck.js?v=3.33"></script>
+  <script src="app.js?v=3.33"></script>
 </body>
 </html>
