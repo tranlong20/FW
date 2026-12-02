@@ -4956,6 +4956,23 @@ function patchDocumentOoxmlRomanAndRestart(pkgXmlStr, opts) {
     }
   }
 
+  // Bước 0b: Dọn section rỗng dư ở cuối tài liệu (do lần chạy trước chèn endBreakP trước <w:body><w:sectPr> rỗng)
+  const trailingBodySpInit = Array.from(bodyEl.children || []).find((c) => c.localName === "sectPr");
+  if (trailingBodySpInit) {
+    const preBodyNodes = Array.from(bodyEl.children || []).filter((c) => c !== trailingBodySpInit);
+    let lastVisTopIdx = preBodyNodes.length - 1;
+    while (lastVisTopIdx >= 0 && !analyzeBlock(preBodyNodes[lastVisTopIdx]).hasVisible) {
+      lastVisTopIdx--;
+    }
+    const trailingTailNodes = preBodyNodes.slice(lastVisTopIdx + 1);
+    const hasDanglingTrailingBreak = trailingTailNodes.some((n) => analyzeBlock(n).sectPrs.length > 0);
+    if (hasDanglingTrailingBreak) {
+      for (const n of trailingTailNodes) {
+        if (n.parentNode === bodyEl) bodyEl.removeChild(n);
+      }
+    }
+  }
+
   let seenCoverInSec = false;
   let seenNonCoverBeforeCh1 = false;
   let ch1SplitDone = false;
@@ -5088,14 +5105,24 @@ function patchDocumentOoxmlRomanAndRestart(pkgXmlStr, opts) {
     return copy;
   };
 
-  // Word Body.insertOoxml(..., Replace) thường bỏ qua <w:pgNumType w:start="1"/> ở <w:body><w:sectPr> cuối tài liệu.
-  // Nếu Chương 1 nằm ở Section cuối cùng đó, tách kết thúc Chương 1 vào inline <w:pPr><w:sectPr> để đảm bảo start="1" luôn có hiệu lực.
-  if (
+  // Word Body.insertOoxml(..., Replace) thường giữ nguyên <w:pgNumType> cũ ở <w:body><w:sectPr> cuối tài liệu.
+  // Chỉ tách endBreakP khi <w:body><w:sectPr> cuối chưa có start="1" sẵn; nếu đã có start="1" thì dùng trực tiếp để tránh đẻ trang trắng cuối file trong Compatibility Mode.
+  const finalBodySp =
     resolvedChapter1SecIdx === sectionsMeta.length - 1 &&
     sectionsMeta[resolvedChapter1SecIdx] &&
     sectionsMeta[resolvedChapter1SecIdx].sp.parentNode === bodyEl
-  ) {
-    const trailingSp = sectionsMeta[resolvedChapter1SecIdx].sp;
+      ? sectionsMeta[resolvedChapter1SecIdx].sp
+      : null;
+  const finalPgNumEl = finalBodySp
+    ? Array.from(finalBodySp.children || []).find((c) => c.localName === "pgNumType")
+    : null;
+  const finalAlreadyStartsAt1 =
+    !!finalPgNumEl &&
+    (getAttrVal(finalPgNumEl, "fmt") || "").toLowerCase() === "decimal" &&
+    getAttrVal(finalPgNumEl, "start") === "1";
+
+  if (finalBodySp && !finalAlreadyStartsAt1) {
+    const trailingSp = finalBodySp;
     const inlineSp = docXml.createElementNS(W_NS, "w:sectPr");
     for (const ch of Array.from(trailingSp.children || [])) {
       if (["headerReference", "footerReference", "titlePg", "pgNumType", "type"].includes(ch.localName)) continue;
@@ -5449,6 +5476,72 @@ function patchCleanBlankPagesOoxml(pkgXmlStr, opts = {}) {
         stripInlinePageBreaks(b.el);
       } else {
         removeNode(b.el);
+      }
+    }
+  }
+
+  // Gộp & xóa sạch mọi Section trắng hoàn toàn ở cuối tài liệu (ví dụ trang trắng cuối đánh số '1' tự mọc lại khi mở file)
+  const trailingBodySectPr = Array.from(bodyEl.children || []).find((c) => c.localName === "sectPr");
+  if (trailingBodySectPr) {
+    const secStates = sections.map((sec) => {
+      const liveBlocks = sec.blocks.filter((b) => b.el && b.el.parentNode === bodyEl);
+      const hasCover = liveBlocks.some((b) => inspectEl(b.el).isCover);
+      const hasReal = liveBlocks.some((b) => inspectEl(b.el).hasVisible);
+      return { sec, liveBlocks, hasCover, hasReal };
+    });
+    let lastContentSecIdx = -1;
+    for (let i = secStates.length - 1; i >= 0; i--) {
+      if (secStates[i].hasReal || secStates[i].hasCover) {
+        lastContentSecIdx = i;
+        break;
+      }
+    }
+    const preserveLoneCoverBlank =
+      keptCoverBlank && lastContentSecIdx === 0 && secStates.length === 2;
+
+    if (lastContentSecIdx !== -1 && lastContentSecIdx < secStates.length - 1 && !preserveLoneCoverBlank) {
+      // Xóa mọi block còn sót ở các section rỗng sau section nội dung cuối cùng
+      for (let i = lastContentSecIdx + 1; i < secStates.length; i++) {
+        for (const b of secStates[i].liveBlocks) {
+          removeNode(b.el);
+        }
+      }
+
+      // Tìm <w:sectPr> kết thúc của section nội dung cuối cùng và gộp về <w:body><w:sectPr>
+      const lastState = secStates[lastContentSecIdx];
+      let closingBlock = null;
+      let closingSectPr = null;
+      for (let i = lastState.liveBlocks.length - 1; i >= 0; i--) {
+        const blk = lastState.liveBlocks[i];
+        if (blk.el.localName !== "p") continue;
+        const pPr = Array.from(blk.el.children || []).find((c) => c.localName === "pPr");
+        const sp = pPr ? Array.from(pPr.children || []).find((c) => c.localName === "sectPr") : null;
+        if (sp) {
+          closingBlock = blk.el;
+          closingSectPr = sp;
+          break;
+        }
+      }
+
+      if (closingSectPr) {
+        for (const ch of Array.from(trailingBodySectPr.children || [])) {
+          if (ch.localName !== "sectPrChange") trailingBodySectPr.removeChild(ch);
+        }
+        const changeNode = Array.from(trailingBodySectPr.children || []).find((c) => c.localName === "sectPrChange");
+        for (const ch of Array.from(closingSectPr.children || [])) {
+          if (ch.localName === "sectPrChange") continue;
+          const cloned = typeof ch.cloneNode === "function" ? ch.cloneNode(true) : ch;
+          if (changeNode) trailingBodySectPr.insertBefore(cloned, changeNode);
+          else trailingBodySectPr.appendChild(cloned);
+        }
+        const pPr = closingSectPr.parentNode;
+        if (pPr) pPr.removeChild(closingSectPr);
+        removedCount++;
+
+        const refreshedClosing = inspectEl(closingBlock);
+        if (!refreshedClosing.hasVisible && closingBlock.parentNode === bodyEl) {
+          removeNode(closingBlock);
+        }
       }
     }
   }
