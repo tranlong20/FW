@@ -221,11 +221,31 @@
     { wrong: "mục lụt", right: "mục lục", wrongWord: "lụt", rightWord: "lục" }
   ];
 
+  // Các từ láy / lặp từ hoàn toàn hợp lệ trong tiếng Việt (không báo lỗi lặp từ)
+  const VALID_DOUBLED_WORDS = new Set([
+    "song song", "luôn luôn", "thường thường", "từng từng", "ngày ngày", "đêm đêm",
+    "năm năm", "tháng tháng", "người người", "nhà nhà", "nơi nơi", "đời đời",
+    "kiếp kiếp", "đều đều", "dần dần", "từ từ", "hằng hằng", "mãi mãi", "lâu lâu",
+    "vừa vừa", "gần gần", "xa xa", "nhỏ nhỏ", "lớn lớn", "xanh xanh", "đỏ đỏ",
+    "trắng trắng", "đen đen", "vàng vàng", "tím tím", "hồng hồng", "nhẹ nhẹ",
+    "khẽ khẽ", "chầm chậm", "rưng rưng", "rào rào", "ào ào", "tươi tươi",
+    "lâng lâng", "trùng trùng", "điệp điệp", "lớp lớp", "tầng tầng", "hàng hàng",
+    "dòng dòng", "bước bước", "lần lần", "càng càng", "chút chút", "tí tí",
+    "xíu xíu", "hơi hơi", "khá khá", "khác khác", "giống giống", "ngang ngang",
+    "bằng bằng", "thẳng thẳng", "cong cong", "tròn tròn", "vuông vuông",
+    "cao cao", "thấp thấp", "dài dài", "ngắn ngắn", "rộng rộng", "hẹp hẹp",
+    "sâu sâu", "nóng nóng", "lạnh lạnh", "ấm ấm", "mát mát", "sáng sáng",
+    "chiều chiều", "trưa trưa", "tối tối", "xưa xưa", "rồi rồi", "chăm chăm",
+    "đăm đăm", "hùng hùng", "đùng đùng", "rầm rầm", "ầm ầm", "chắc chắc",
+    "vui vui", "buồn buồn", "đau đau", "tưng tưng", "ngơ ngơ", "ngẩn ngẩn"
+  ]);
+
   // Trạng thái phiên soát chính tả
   const spellState = {
     items: [], // { id, paraIdx, wrongWord, suggestion, phraseSearch, phraseOccurrenceIndex, wordOccurrenceInPhrase, context, reason }
     nextId: 1,
-    highlightColor: "#FADBD8"
+    activeId: null,
+    highlightColor: "Yellow"
   };
 
   function preserveCase(source, target) {
@@ -572,17 +592,20 @@
     }
 
     // Bước 3: Lỗi lặp 2 từ giống nhau liên tiếp (VD: "và và", "của của")
-    const dupRe = /(^|[^\p{L}\p{N}_])(\p{L}{2,})\s+(\2)(?=$|[^\p{L}\p{N}_])/giu;
+    // Chỉ xét cùng dòng (khoảng trắng ngang), cùng kiểu chữ thường và bỏ qua từ láy hợp lệ (như "song song")
+    const dupRe = /(^|[^\p{L}\p{N}_])(\p{L}{2,})[ \u00A0]+(\2)(?=$|[^\p{L}\p{N}_])/gu;
     let dm;
     while ((dm = dupRe.exec(text)) !== null) {
       const pLen = dm[1].length;
       const start = dm.index + pLen;
       const fullDup = dm[0].slice(pLen);
       const firstWord = dm[2];
-      // Chỉ bắt khi đúng 2 từ giống hệt nhau (không bắt "của Của" khác hoa thường nếu là tên riêng, hoặc giữ case từ đầu)
-      if (firstWord.toLowerCase() === dm[3].toLowerCase()) {
-        addFinding(start, start + fullDup.length, fullDup, firstWord, fullDup, 0, "Lặp từ liên tiếp");
-      }
+      const secondWord = dm[3];
+      const lowerWord = firstWord.toLowerCase();
+      // Chỉ bắt khi cả 2 từ viết thường giống nhau (tránh tên riêng "Long Long" hay khác hoa/thường "giá Giá")
+      if (firstWord !== lowerWord || secondWord !== lowerWord) continue;
+      if (VALID_DOUBLED_WORDS.has(`${lowerWord} ${lowerWord}`)) continue;
+      addFinding(start, start + fullDup.length, fullDup, firstWord, fullDup, 0, "Lặp từ liên tiếp");
     }
 
     findings.sort((a, b) => a.start - b.start);
@@ -672,8 +695,9 @@
     listEl.innerHTML = "";
     for (const item of spellState.items) {
       const row = document.createElement("div");
-      row.className = "spell-row";
+      row.className = "spell-row" + (spellState.activeId === item.id ? " active" : "");
       row.dataset.id = String(item.id);
+      row.onclick = () => selectSpellItemInWord(item.id);
 
       const leftCol = document.createElement("div");
       leftCol.className = "spell-col-wrong";
@@ -794,6 +818,12 @@
   globalTarget.selectSpellItemInWord = async function (id) {
     const item = spellState.items.find((x) => x.id === id);
     if (!item) return;
+
+    spellState.activeId = id;
+    document.querySelectorAll(".spell-row").forEach((r) => {
+      r.classList.toggle("active", r.dataset.id === String(id));
+    });
+
     try {
       await Word.run(async (context) => {
         const paragraphs = context.document.body.paragraphs;
@@ -805,11 +835,20 @@
           showStatus("⚠️ Không tìm thấy vị trí cũ (văn bản có thể đã sửa). Hãy bấm Quét lại.", 4000);
           return;
         }
-        range.select(Word.SelectionMode.select);
+
+        // Ép Word for Mac cuộn khung nhìn tới đúng vị trí từ lỗi bằng cách chọn điểm đầu rồi chọn cả từ
+        try {
+          const startPos = range.getRange("Start");
+          startPos.select();
+          await context.sync();
+        } catch (e) {}
+
+        range.select();
         await context.sync();
       });
+      showStatus(`📍 Đã nhảy tới "${item.wrongWord}"`, 2000);
     } catch (err) {
-      showStatus("⚠️ Không thể nhảy tới vị trí lỗi.", 3000);
+      showStatus("⚠️ Không thể nhảy tới vị trí lỗi: " + (err?.message || err), 4000);
     }
   };
 

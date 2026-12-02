@@ -41,8 +41,9 @@
     .spell-table-head { display: grid; grid-template-columns: 1.05fr 0.95fr 52px; padding: 6px 10px; background: #f1f5f9; border-bottom: 1px solid var(--border); font-size: 10.5px; font-weight: 700; color: #475569; }
     .spell-list-body { max-height: calc(100vh - 280px); min-height: 170px; overflow-y: auto; }
     .spell-empty { padding: 24px 12px; text-align: center; color: var(--muted); font-size: 11.5px; line-height: 1.5; }
-    .spell-row { display: grid; grid-template-columns: 1.05fr 0.95fr 52px; align-items: center; padding: 7px 10px; border-bottom: 1px solid #f1f5f9; gap: 6px; transition: background 0.12s; }
+    .spell-row { display: grid; grid-template-columns: 1.05fr 0.95fr 52px; align-items: center; padding: 7px 10px; border-bottom: 1px solid #f1f5f9; gap: 6px; transition: background 0.12s; cursor: pointer; border-left: 3px solid transparent; }
     .spell-row:hover { background: #f8fafc; }
+    .spell-row.active { background: #eff6ff; border-left-color: var(--primary); }
     .spell-col-wrong { cursor: pointer; min-width: 0; }
     .spell-wrong-word { color: #dc2626; font-weight: 700; font-size: 12px; word-break: break-word; }
     .spell-ctx { color: #64748b; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
@@ -92,7 +93,7 @@
 <body>
   <div class="header">
     <h1>FormatWord Pro</h1>
-    <span>v3.33 • Mac &amp; Win</span>
+    <span>v3.34 • Mac &amp; Win</span>
   </div>
 
   <div class="tabs">
@@ -519,9 +520,9 @@
   </div>
 
   <div id="status" class="status"></div>
-  <script src="presets.js?v=3.33"></script>
-  <script src="cover_assets.js?v=3.33"></script>
-  <script src="spellcheck.js?v=3.33"></script>
-  <script src="app.js?v=3.33"></script>
+  <script src="presets.js?v=3.34"></script>
+  <script src="cover_assets.js?v=3.34"></script>
+  <script src="spellcheck.js?v=3.34"></script>
+  <script src="app.js?v=3.34"></script>
 </body>
 </html>
