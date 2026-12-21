@@ -1828,7 +1828,7 @@ function toggleUfmCoverFields() {
   const courseEl = document.getElementById("ufmCourse");
   if (courseEl) {
     courseEl.placeholder = isLogoEssay
-      ? "Tên môn học (VD: TRIẾT HỌC)"
+      ? "Tên môn học (VD: KINH TẾ VĨ MÔ)"
       : "Nhập mỗi tên môn (VD: PHÂN TÍCH TÀI CHÍNH...)";
   }
 
@@ -1844,7 +1844,7 @@ function toggleUfmCoverFields() {
   const btnEl = document.getElementById("btnInsertUfmCover");
   if (authorEl) {
     authorEl.placeholder = isLogoEssay
-      ? "Học viên thực hiện (VD: TRẦN CÔNG LONG)"
+      ? "Học viên thực hiện (VD: NGUYỄN VĂN A)"
       : isPostgradEssay
         ? "<TÊN NHÓM HỌC VIÊN, lớp, mã học> (trống = giữ mẫu)"
         : "Họ và tên tác giả (VD: TRẦN VĂN MINH LONG)";
@@ -1858,7 +1858,7 @@ function toggleUfmCoverFields() {
   }
   if (advisorEl) {
     advisorEl.placeholder = isLogoEssay
-      ? "Giảng viên hướng dẫn (VD: TS. LÊ NGỌC DŨNG)"
+      ? "Giảng viên hướng dẫn (VD: PGS. TS. NGUYỄN VĂN B)"
       : isPostgradEssay
         ? "Giảng viên bộ môn (VD: PGS. TS. PHẠM TIẾN ĐẠT)"
         : "Người hướng dẫn khoa học (VD: PGS. TS. Nguyễn Văn A)";
