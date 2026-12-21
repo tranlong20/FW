@@ -1905,8 +1905,8 @@ function buildUfmCoverPairOoxml(opts) {
   const defaultTableWidthDxa = useCompactEssayMargins
     ? Math.round(14.4 * CM_TO_DXA)
     : Math.round(printableWidthCm * CM_TO_DXA);
-  // Trừ khoảng 140-540 dxa cho đoạn trống cuối & viền để trang bìa gọn đúng 1 trang (không đẩy đoạn <sectPr> sang trang 2)
-  const frameHeightDxa = Math.round(printableHeightCm * CM_TO_DXA) - (useCompactEssayMargins ? 540 : 200);
+  // Trừ khoảng 420-1100 dxa cho đoạn trống cuối & viền để trang bìa gọn đúng 1 trang (không đẩy đoạn <sectPr> sang trang 2)
+  const frameHeightDxa = Math.round(printableHeightCm * CM_TO_DXA) - (useCompactEssayMargins ? 1100 : 420);
   const frameHeightPt = frameHeightDxa / 20;
 
   const buildTableXml = (lines, tblOpts = {}) => {
@@ -2249,7 +2249,7 @@ function buildUfmCoverPairOoxml(opts) {
       borderColor: hasBorderImg ? "000000" : "0B4EA2",
       borderSz: hasBorderImg ? "0" : "16",
       topMar: 1080,
-      bottomMar: 380,
+      bottomMar: 180,
       leftMar: 320,
       rightMar: 320,
       leadingRunXml: borderDrawingXml
@@ -5578,6 +5578,14 @@ function patchCleanBlankPagesOoxml(pkgXmlStr, opts = {}) {
       pEl.insertBefore(pPr, pEl.firstChild);
     }
     stripPageBreakBefore(pEl);
+    let snapEl = Array.from(pPr.children || []).find((c) => c.localName === "snapToGrid");
+    const snapDisabled = snapEl && getAttrVal(snapEl, "val") === "0";
+    if (!snapEl) {
+      snapEl = makeWEl("snapToGrid");
+      insertPprChildOrdered(pPr, snapEl);
+    }
+    setWAttr(snapEl, "val", "0");
+
     let spEl = Array.from(pPr.children || []).find((c) => c.localName === "spacing");
     const alreadyCompact =
       spEl &&
@@ -5612,8 +5620,36 @@ function patchCleanBlankPagesOoxml(pkgXmlStr, opts = {}) {
     }
     setWAttr(szCsEl, "val", "2");
 
-    if (!alreadyCompact || !szCompact) {
+    // Đổi oddPage/evenPage (nếu có) thành nextPage để Word không tự chèn thêm trang trắng chẵn/lẻ
+    const sectPr = Array.from(pPr.children || []).find((c) => c.localName === "sectPr");
+    let fixedSectType = false;
+    if (sectPr) {
+      for (const tpNode of Array.from(sectPr.children || []).filter((c) => c.localName === "type")) {
+        const tv = (getAttrVal(tpNode, "val") || "").toLowerCase();
+        if (tv === "oddpage" || tv === "evenpage") {
+          setWAttr(tpNode, "val", "nextPage");
+          fixedSectType = true;
+        }
+      }
+    }
+
+    if (!alreadyCompact || !szCompact || !snapDisabled || fixedSectType) {
       removedCount++;
+    }
+  };
+  const capOversizedCoverTableHeight = (tblEl) => {
+    if (!tblEl || tblEl.localName !== "tbl") return;
+    const allDesc = Array.from(tblEl.getElementsByTagName("*"));
+    const hasBorderNone = allDesc.some(
+      (n) => n.localName === "top" && n.parentNode?.localName === "tblBorders" && getAttrVal(n, "val") === "none"
+    );
+    const maxCoverTrH = hasBorderNone ? 13250 : 13650;
+    for (const trH of allDesc.filter((n) => n.localName === "trHeight")) {
+      const curH = parseInt(getAttrVal(trH, "val") || "0", 10);
+      if (curH > maxCoverTrH) {
+        setWAttr(trH, "val", String(maxCoverTrH));
+        removedCount++;
+      }
     }
   };
 
@@ -5638,7 +5674,10 @@ function patchCleanBlankPagesOoxml(pkgXmlStr, opts = {}) {
     if (secHasCover) {
       seenCover = true;
       inPostCoverZone = true;
-      // Gỡ ngắt trang rỗng dư & thu nhỏ đoạn giữ <w:sectPr/> sau bảng bìa để không tràn thành trang trắng Page 2
+      // Hạ nhẹ trHeight bảng bìa nếu quá sát đáy & thu nhỏ đoạn giữ <w:sectPr/> để không tràn thành Page 2
+      for (const b of active) {
+        if (b.isCover && b.isTbl) capOversizedCoverTableHeight(b.el);
+      }
       let lastVisIdx = -1;
       for (let i = active.length - 1; i >= 0; i--) {
         if (active[i].hasVisible) { lastVisIdx = i; break; }
@@ -5699,10 +5738,19 @@ function patchCleanBlankPagesOoxml(pkgXmlStr, opts = {}) {
         removeNode(b.el);
       }
     }
-    if (seenCover && inPostCoverZone && firstVisIdx >= 0 && active[firstVisIdx]?.isPara) {
+    if (seenCover && inPostCoverZone && firstVisIdx >= 0 && active[firstVisIdx]) {
       const firstVisEl = active[firstVisIdx].el;
       if (keptCoverBlank || !keepOneAfterCover) {
-        stripPageBreakBefore(firstVisEl);
+        if (active[firstVisIdx].isPara) {
+          stripPageBreakBefore(firstVisEl);
+          stripInlinePageBreaks(firstVisEl);
+        } else if (firstVisEl.localName === "sdt") {
+          const firstSdtP = Array.from(firstVisEl.getElementsByTagName("*")).find((n) => n.localName === "p");
+          if (firstSdtP) {
+            stripPageBreakBefore(firstSdtP);
+            stripInlinePageBreaks(firstSdtP);
+          }
+        }
       }
     }
     inPostCoverZone = false;
