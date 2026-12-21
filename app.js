@@ -6,6 +6,7 @@ const PERSIST_VALUE_IDS = [
   "alignment", "pageNumPos", "sizeH1", "sizeH2", "sizeH3", "sizeCaption",
   "citationStyleSelect", "tocDepthSelect", "pagePosV22",
   "ufmAuthor", "ufmTitle", "ufmDocType", "ufmUnit", "ufmCourse",
+  "ufmEssayStudentId", "ufmEssayClass", "ufmEssayMonth",
   "ufmFaculty", "ufmStudentId", "ufmMajor", "ufmTrack", "ufmMajorCode", "ufmAdvisor", "ufmYear"
 ];
 const PERSIST_CHECK_IDS = [
@@ -1805,10 +1806,31 @@ async function runCitationV22Only() {
 function toggleUfmCoverFields() {
   const docType = (document.getElementById("ufmDocType")?.value || "").toUpperCase();
   const isPostgradEssay = docType.includes("TIỂU LUẬN");
+  const isLogoEssay = isPostgradEssay && docType.includes("LOGO");
   const isUndergrad = docType.includes("KHÓA LUẬN") || docType.includes("THỰC TẬP");
 
   const essayBox = document.getElementById("ufmEssayFields");
   if (essayBox) essayBox.style.display = isPostgradEssay ? "flex" : "none";
+
+  const essayLogoExtra = document.getElementById("ufmEssayLogoExtra");
+  if (essayLogoExtra) essayLogoExtra.style.display = isLogoEssay ? "flex" : "none";
+
+  const unitEl = document.getElementById("ufmUnit");
+  if (unitEl) {
+    const curUnit = unitEl.value.trim().toUpperCase();
+    if (isLogoEssay && (curUnit === "" || curUnit === "VIỆN CÔNG NGHỆ TÀI CHÍNH NGÂN HÀNG")) {
+      unitEl.value = "VIỆN ĐÀO TẠO SAU ĐẠI HỌC";
+    } else if (isPostgradEssay && !isLogoEssay && (curUnit === "" || curUnit === "VIỆN ĐÀO TẠO SAU ĐẠI HỌC")) {
+      unitEl.value = "VIỆN CÔNG NGHỆ TÀI CHÍNH NGÂN HÀNG";
+    }
+  }
+
+  const courseEl = document.getElementById("ufmCourse");
+  if (courseEl) {
+    courseEl.placeholder = isLogoEssay
+      ? "Tên môn học (VD: TRIẾT HỌC)"
+      : "Nhập mỗi tên môn (VD: PHÂN TÍCH TÀI CHÍNH...)";
+  }
 
   const ugBox = document.getElementById("ufmUndergradFields");
   if (ugBox) ugBox.style.display = !isPostgradEssay && isUndergrad ? "grid" : "none";
@@ -1821,24 +1843,32 @@ function toggleUfmCoverFields() {
   const advisorEl = document.getElementById("ufmAdvisor");
   const btnEl = document.getElementById("btnInsertUfmCover");
   if (authorEl) {
-    authorEl.placeholder = isPostgradEssay
-      ? "<TÊN NHÓM HỌC VIÊN, lớp, mã học> (trống = giữ mẫu)"
-      : "Họ và tên tác giả (VD: TRẦN VĂN MINH LONG)";
+    authorEl.placeholder = isLogoEssay
+      ? "Học viên thực hiện (VD: TRẦN CÔNG LONG)"
+      : isPostgradEssay
+        ? "<TÊN NHÓM HỌC VIÊN, lớp, mã học> (trống = giữ mẫu)"
+        : "Họ và tên tác giả (VD: TRẦN VĂN MINH LONG)";
   }
   if (titleEl) {
-    titleEl.placeholder = isPostgradEssay
-      ? "<TÊN TIỂU LUẬN> (trống = giữ mẫu tự điền sau)"
-      : "Tên đề tài luận văn / khóa luận...";
+    titleEl.placeholder = isLogoEssay
+      ? "Chủ đề / Tên đề tài tiểu luận..."
+      : isPostgradEssay
+        ? "<TÊN TIỂU LUẬN> (trống = giữ mẫu tự điền sau)"
+        : "Tên đề tài luận văn / khóa luận...";
   }
   if (advisorEl) {
-    advisorEl.placeholder = isPostgradEssay
-      ? "Giảng viên bộ môn (VD: PGS. TS. PHẠM TIẾN ĐẠT)"
-      : "Người hướng dẫn khoa học (VD: PGS. TS. Nguyễn Văn A)";
+    advisorEl.placeholder = isLogoEssay
+      ? "Giảng viên hướng dẫn (VD: TS. LÊ NGỌC DŨNG)"
+      : isPostgradEssay
+        ? "Giảng viên bộ môn (VD: PGS. TS. PHẠM TIẾN ĐẠT)"
+        : "Người hướng dẫn khoa học (VD: PGS. TS. Nguyễn Văn A)";
   }
   if (btnEl) {
-    btnEl.textContent = isPostgradEssay
-      ? "📄 Chèn Bìa Tiểu luận SĐH UFM (1 bìa, ẩn số trang)"
-      : "📄 Chèn Bìa chính + Phụ bìa UFM (Ẩn số trang bìa)";
+    btnEl.textContent = isLogoEssay
+      ? "📄 Chèn Bìa Tiểu luận SĐH UFM (Logo & Viền xanh)"
+      : isPostgradEssay
+        ? "📄 Chèn Bìa Tiểu luận SĐH UFM (1 bìa, ẩn số trang)"
+        : "📄 Chèn Bìa chính + Phụ bìa UFM (Ẩn số trang bìa)";
   }
 }
 
@@ -1846,11 +1876,13 @@ function buildUfmCoverPairOoxml(opts) {
   const {
     author, title, docType, major, track, majorCode, advisor, year,
     faculty = "", studentId = "", unit = "VIỆN CÔNG NGHỆ TÀI CHÍNH NGÂN HÀNG", course = "",
+    essayStudentId = "", essayClass = "", essayMonth = "",
     mTop, mBottom, mLeft, mRight
   } = opts;
 
   const upperDocType = (docType || "").toUpperCase();
   const isPostgradEssay = upperDocType.includes("TIỂU LUẬN");
+  const isLogoEssay = isPostgradEssay && upperDocType.includes("LOGO");
   const isUndergrad = upperDocType.includes("KHÓA LUẬN") || upperDocType.includes("THỰC TẬP");
 
   const escapeXml = (str) =>
@@ -1863,17 +1895,18 @@ function buildUfmCoverPairOoxml(opts) {
 
   // Quy đổi kích thước A4 (21.0 x 29.7 cm) sang twips (dxa: 1 cm = 566.9291 dxa)
   const CM_TO_DXA = 566.9291;
-  const effTop = isPostgradEssay ? 2.2 : mTop;
-  const effBottom = isPostgradEssay ? 2.2 : mBottom;
-  const effLeft = isPostgradEssay ? 2.2 : mLeft;
-  const effRight = isPostgradEssay ? 2.2 : mRight;
+  const useCompactEssayMargins = isPostgradEssay && !isLogoEssay;
+  const effTop = useCompactEssayMargins ? 2.2 : mTop;
+  const effBottom = useCompactEssayMargins ? 2.2 : mBottom;
+  const effLeft = useCompactEssayMargins ? 2.2 : mLeft;
+  const effRight = useCompactEssayMargins ? 2.2 : mRight;
   const printableWidthCm = Math.max(12, 21.0 - effLeft - effRight);
   const printableHeightCm = Math.max(18, 29.7 - effTop - effBottom);
-  const defaultTableWidthDxa = isPostgradEssay
+  const defaultTableWidthDxa = useCompactEssayMargins
     ? Math.round(14.4 * CM_TO_DXA)
     : Math.round(printableWidthCm * CM_TO_DXA);
   // Trừ khoảng 120-360 dxa cho đoạn trống cuối & viền để trang bìa gọn đúng 1 trang
-  const frameHeightDxa = Math.round(printableHeightCm * CM_TO_DXA) - (isPostgradEssay ? 360 : 120);
+  const frameHeightDxa = Math.round(printableHeightCm * CM_TO_DXA) - (useCompactEssayMargins ? 360 : 120);
   const frameHeightPt = frameHeightDxa / 20;
 
   const buildTableXml = (lines, tblOpts = {}) => {
@@ -1896,12 +1929,18 @@ function buildUfmCoverPairOoxml(opts) {
       const usedWithoutFlex =
         (topMar + bottomMar) / 20 +
         baseLines.reduce((acc, item) => {
+          if (item.customHeightPt) {
+            return acc + item.customHeightPt + (item.before || 0) + (item.after || 0);
+          }
+          const lineText = item.runs
+            ? item.runs.map((r) => r.text || "").join(" ")
+            : (item.text || "");
           const s = item.size || 13;
           const cpl = s >= 16 ? 40 : Math.round(40 * (16 / s));
-          const wl = Math.max(1, Math.ceil((item.text || "").length / Math.max(18, cpl)));
+          const wl = Math.max(1, Math.ceil(lineText.length / Math.max(18, cpl)));
           return acc + wl * (s * 1.32) + (item.before || 0) + (item.after || 0);
         }, 0);
-      flexItem.after = Math.max(36, Math.round(frameHeightPt - usedWithoutFlex - 28));
+      flexItem.after = Math.max(24, Math.round(frameHeightPt - usedWithoutFlex - 28));
     }
 
     const parasXml = lines
@@ -1909,27 +1948,62 @@ function buildUfmCoverPairOoxml(opts) {
         const szHalfPt = Math.round((item.size || 13) * 2);
         const beforeTwips = Math.round((item.before || 0) * 20);
         const afterTwips = Math.round((item.after !== undefined ? item.after : 6) * 20);
-        const boldXml = item.bold ? "<w:b/><w:bCs/>" : "";
-        const italicXml = item.italic ? "<w:i/><w:iCs/>" : "";
+        const lineTwips = item.lineTwips || 312;
+        const jcVal = item.align || "center";
+        const indLeft = item.indentLeftDxa || 0;
+        const tabsXml = item.tabPosDxa
+          ? `<w:tabs><w:tab w:val="left" w:pos="${item.tabPosDxa}"/></w:tabs>`
+          : "";
         const leadXml = idx === 0 && leadingRunXml ? leadingRunXml : "";
-        return (
-          `<w:p>` +
-            `<w:pPr>` +
-              `<w:spacing w:before="${beforeTwips}" w:after="${afterTwips}" w:line="312" w:lineRule="auto"/>` +
-              `<w:ind w:left="0" w:right="0" w:firstLine="0"/>` +
-              `<w:jc w:val="center"/>` +
-            `</w:pPr>` +
-            leadXml +
+
+        let runsXml = "";
+        if (item.customXml) {
+          runsXml = item.customXml;
+        } else if (Array.isArray(item.runs)) {
+          runsXml = item.runs
+            .map((r) => {
+              if (r.isTab) return "<w:r><w:tab/></w:r>";
+              const rBold = r.bold ? "<w:b/><w:bCs/>" : "";
+              const rItalic = r.italic ? "<w:i/><w:iCs/>" : "";
+              const rSz = Math.round((r.size || item.size || 13) * 2);
+              return (
+                `<w:r>` +
+                  `<w:rPr>` +
+                    `<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>` +
+                    `${rBold}${rItalic}` +
+                    `<w:color w:val="000000"/>` +
+                    `<w:sz w:val="${rSz}"/><w:szCs w:val="${rSz}"/>` +
+                  `</w:rPr>` +
+                  `<w:t xml:space="preserve">${escapeXml(r.text || "")}</w:t>` +
+                `</w:r>`
+              );
+            })
+            .join("");
+        } else {
+          const boldXml = item.bold ? "<w:b/><w:bCs/>" : "";
+          const italicXml = item.italic ? "<w:i/><w:iCs/>" : "";
+          runsXml =
             `<w:r>` +
               `<w:rPr>` +
                 `<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>` +
                 `${boldXml}${italicXml}` +
                 `<w:color w:val="000000"/>` +
-                `<w:sz w:val="${szHalfPt}"/>` +
-                `<w:szCs w:val="${szHalfPt}"/>` +
+                `<w:sz w:val="${szHalfPt}"/><w:szCs w:val="${szHalfPt}"/>` +
               `</w:rPr>` +
               `<w:t xml:space="preserve">${escapeXml(item.text)}</w:t>` +
-            `</w:r>` +
+            `</w:r>`;
+        }
+
+        return (
+          `<w:p>` +
+            `<w:pPr>` +
+              tabsXml +
+              `<w:spacing w:before="${beforeTwips}" w:after="${afterTwips}" w:line="${lineTwips}" w:lineRule="auto"/>` +
+              `<w:ind w:left="${indLeft}" w:right="0" w:firstLine="0"/>` +
+              `<w:jc w:val="${jcVal}"/>` +
+            `</w:pPr>` +
+            leadXml +
+            runsXml +
           `</w:p>`
         );
       })
@@ -1995,6 +2069,109 @@ function buildUfmCoverPairOoxml(opts) {
       '</pkg:part>' +
       extraPartsXml +
     '</pkg:package>';
+
+  if (isLogoEssay) {
+    const unitUpper = (unit || "VIỆN ĐÀO TẠO SAU ĐẠI HỌC").trim().toUpperCase();
+    const courseClean = (course || "").replace(/^\s*TIỂU\s+LUẬN\s*(?:MÔN\s*)?[:\-]?\s*/i, "").trim();
+    const courseText = courseClean ? courseClean.toUpperCase() : "<TÊN MÔN HỌC>";
+    const titleClean = (title || "").replace(/^\s*CHỦ\s+ĐỀ\s*[:\-]?\s*/i, "").trim();
+    const titleText = titleClean ? titleClean.toUpperCase() : "<TÊN CHỦ ĐỀ / ĐỀ TÀI TIỂU LUẬN>";
+    const advisorClean = (advisor || "").replace(/^\s*GIẢNG\s+VIÊN\s+(?:HƯỚNG\s+DẪN|BỘ\s+MÔN)\s*[:\-]?\s*/i, "").trim();
+    const advisorText = advisorClean ? advisorClean.toUpperCase() : "<TÊN GIẢNG VIÊN HƯỚNG DẪN>";
+    const authorText = (author || "").trim() ? author.trim().toUpperCase() : "<HỌ VÀ TÊN HỌC VIÊN>";
+    const studentIdText = (essayStudentId || "").trim().toUpperCase() || "<MÃ SỐ HỌC VIÊN>";
+    const classText = (essayClass || "").trim().toUpperCase() || "<LỚP>";
+    const monthText = (essayMonth || "").trim() || "…";
+    const yearText = (year || "").trim() || "2026";
+
+    const hasLogoImg = typeof UFM_POSTGRAD_LOGO_PNG_B64 === "string" && UFM_POSTGRAD_LOGO_PNG_B64.length > 100;
+    const logoW_Emu = 2850000; // ~7.92 cm (đúng tỉ lệ gốc 3508:2481)
+    const logoH_Emu = 2016500; // ~5.60 cm (~159 pt)
+    const logoInlineXml = hasLogoImg
+      ? `<w:r><w:rPr><w:noProof/></w:rPr><w:drawing>` +
+          `<wp:inline distT="0" distB="0" distL="0" distR="0">` +
+            `<wp:extent cx="${logoW_Emu}" cy="${logoH_Emu}"/>` +
+            `<wp:effectExtent l="0" t="0" r="0" b="0"/>` +
+            `<wp:docPr id="902" name="UFM_Postgrad_Logo"/>` +
+            `<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>` +
+            `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
+              `<pic:pic>` +
+                `<pic:nvPicPr><pic:cNvPr id="902" name="ufm_logo.png"/><pic:cNvPicPr/></pic:nvPicPr>` +
+                `<pic:blipFill><a:blip r:embed="rIdImgLogo1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+                `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${logoW_Emu}" cy="${logoH_Emu}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>` +
+              `</pic:pic>` +
+            `</a:graphicData></a:graphic>` +
+          `</wp:inline>` +
+        `</w:drawing></w:r>`
+      : "";
+
+    const extraLogoPartsXml = hasLogoImg
+      ? '<pkg:part pkg:name="/word/_rels/document.xml.rels" pkg:contentType="application/vnd.openxmlformats-package.relationships+xml">' +
+          '<pkg:xmlData>' +
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+              '<Relationship Id="rIdImgLogo1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/ufm_logo.png"/>' +
+            '</Relationships>' +
+          '</pkg:xmlData>' +
+        '</pkg:part>' +
+        '<pkg:part pkg:name="/word/media/ufm_logo.png" pkg:contentType="image/png">' +
+          '<pkg:binaryData>' + UFM_POSTGRAD_LOGO_PNG_B64 + '</pkg:binaryData>' +
+        '</pkg:part>'
+      : "";
+
+    const leftMar = 340;
+    const rightMar = 340;
+    const innerWidthDxa = Math.max(5000, defaultTableWidthDxa - leftMar - rightMar);
+    const infoIndentDxa = Math.round(innerWidthDxa * 0.14);
+    const infoTabPosDxa = Math.round(innerWidthDxa * 0.52);
+
+    const makeInfoRow = (label, value, valueBold = false, isSpacer = false) => ({
+      align: "left",
+      indentLeftDxa: infoIndentDxa,
+      tabPosDxa: infoTabPosDxa,
+      lineTwips: 288,
+      size: 13,
+      before: 2,
+      after: 4,
+      isFlexSpacer: isSpacer,
+      runs: [
+        { text: label, bold: true },
+        { isTab: true },
+        { text: value, bold: valueBold }
+      ]
+    });
+
+    const logoEssayLines = [
+      { text: "TRƯỜNG ĐẠI HỌC TÀI CHÍNH - MARKETING", size: 14, bold: true, lineTwips: 276, after: 4 },
+      { text: unitUpper, size: 14, bold: true, lineTwips: 276, after: 28 },
+      ...(hasLogoImg ? [{ customXml: logoInlineXml, customHeightPt: 159, lineTwips: 240, after: 26 }] : []),
+      { text: "TIỂU LUẬN", size: 24, bold: true, lineTwips: 240, after: 6 },
+      { text: courseText, size: 20, bold: true, lineTwips: 240, after: 22 },
+      { text: "CHỦ ĐỀ:", size: 14, bold: true, lineTwips: 240, after: 6 },
+      { text: titleText, size: 15, bold: true, lineTwips: 240, after: 36 },
+      makeInfoRow("Giảng viên hướng dẫn:", advisorText, true, false),
+      makeInfoRow("Học viên thực hiện:", authorText, false, false),
+      makeInfoRow("Mã số học viên:", studentIdText, false, false),
+      makeInfoRow("Lớp:", classText, false, true),
+      { text: `Thành phố Hồ Chí Minh, tháng ${monthText} năm ${yearText}`, size: 13, italic: true, lineTwips: 240, after: 0 }
+    ];
+
+    const logoEssayTblXml = buildTableXml(logoEssayLines, {
+      borderVal: "double",
+      borderColor: "1F4E79",
+      borderSz: "12",
+      topMar: 420,
+      bottomMar: 260,
+      leftMar,
+      rightMar
+    });
+    const fullLogoEssayOoxml = wrapPkg(logoEssayTblXml, extraLogoPartsXml);
+    return {
+      isSingleCover: true,
+      mainCoverOoxml: fullLogoEssayOoxml,
+      subCoverOoxml: "",
+      fullCoversOoxml: fullLogoEssayOoxml
+    };
+  }
 
   if (isPostgradEssay) {
     const unitUpper = (unit || "VIỆN CÔNG NGHỆ TÀI CHÍNH NGÂN HÀNG").trim().toUpperCase();
@@ -2140,14 +2317,19 @@ async function insertUfmCovers() {
     saveUiState();
     const docType = (document.getElementById("ufmDocType")?.value || "LUẬN VĂN THẠC SĨ").trim().toUpperCase();
     const isPostgradEssay = docType.includes("TIỂU LUẬN");
+    const isLogoEssay = isPostgradEssay && docType.includes("LOGO");
     const rawAuthor = (document.getElementById("ufmAuthor")?.value || "").trim();
     const rawTitle = (document.getElementById("ufmTitle")?.value || "").trim();
     const rawAdvisor = (document.getElementById("ufmAdvisor")?.value || "").trim();
     const author = isPostgradEssay ? rawAuthor : (rawAuthor || "HỌ VÀ TÊN TÁC GIẢ").toUpperCase();
     const title = isPostgradEssay ? rawTitle : (rawTitle || "TÊN ĐỀ TÀI LUẬN VĂN").toUpperCase();
     const advisor = isPostgradEssay ? rawAdvisor : (rawAdvisor || "........................................");
-    const unit = (document.getElementById("ufmUnit")?.value || "VIỆN CÔNG NGHỆ TÀI CHÍNH NGÂN HÀNG").trim();
+    const defaultUnit = isLogoEssay ? "VIỆN ĐÀO TẠO SAU ĐẠI HỌC" : "VIỆN CÔNG NGHỆ TÀI CHÍNH NGÂN HÀNG";
+    const unit = (document.getElementById("ufmUnit")?.value || defaultUnit).trim();
     const course = (document.getElementById("ufmCourse")?.value || "").trim();
+    const essayStudentId = (document.getElementById("ufmEssayStudentId")?.value || "").trim();
+    const essayClass = (document.getElementById("ufmEssayClass")?.value || "").trim();
+    const essayMonth = (document.getElementById("ufmEssayMonth")?.value || "").trim();
     const faculty = (document.getElementById("ufmFaculty")?.value || "").trim();
     const studentId = (document.getElementById("ufmStudentId")?.value || "").trim();
     const major = (document.getElementById("ufmMajor")?.value || "Tài chính - Ngân hàng").trim();
@@ -2170,7 +2352,7 @@ async function insertUfmCovers() {
 
     const { isSingleCover, mainCoverOoxml, subCoverOoxml } = buildUfmCoverPairOoxml({
       author, title, docType, major, track, majorCode, advisor, year,
-      faculty, studentId, unit, course,
+      faculty, studentId, unit, course, essayStudentId, essayClass, essayMonth,
       mTop, mBottom, mLeft, mRight
     });
 
@@ -2262,13 +2444,14 @@ async function insertUfmCovers() {
       sections.load("items");
       await context.sync();
 
+      const useCompactEssayMargins = isSingleCover && !isLogoEssay;
       for (let c = 0; c < Math.min(coverCount, sections.items.length); c++) {
         const coverSec = sections.items[c];
         coverSec.pageSetup.paperSize = Word.PaperSize.a4;
-        coverSec.pageSetup.topMargin = cmToPt(isSingleCover ? 2.2 : mTop);
-        coverSec.pageSetup.bottomMargin = cmToPt(isSingleCover ? 2.2 : mBottom);
-        coverSec.pageSetup.leftMargin = cmToPt(isSingleCover ? 2.2 : mLeft);
-        coverSec.pageSetup.rightMargin = cmToPt(isSingleCover ? 2.2 : mRight);
+        coverSec.pageSetup.topMargin = cmToPt(useCompactEssayMargins ? 2.2 : mTop);
+        coverSec.pageSetup.bottomMargin = cmToPt(useCompactEssayMargins ? 2.2 : mBottom);
+        coverSec.pageSetup.leftMargin = cmToPt(useCompactEssayMargins ? 2.2 : mLeft);
+        coverSec.pageSetup.rightMargin = cmToPt(useCompactEssayMargins ? 2.2 : mRight);
         hideCoverSectionPageNumbers(coverSec);
       }
       if (sections.items.length > coverCount) {
