@@ -1905,8 +1905,8 @@ function buildUfmCoverPairOoxml(opts) {
   const defaultTableWidthDxa = useCompactEssayMargins
     ? Math.round(14.4 * CM_TO_DXA)
     : Math.round(printableWidthCm * CM_TO_DXA);
-  // Trừ khoảng 120-360 dxa cho đoạn trống cuối & viền để trang bìa gọn đúng 1 trang
-  const frameHeightDxa = Math.round(printableHeightCm * CM_TO_DXA) - (useCompactEssayMargins ? 360 : 120);
+  // Trừ khoảng 140-540 dxa cho đoạn trống cuối & viền để trang bìa gọn đúng 1 trang (không đẩy đoạn <sectPr> sang trang 2)
+  const frameHeightDxa = Math.round(printableHeightCm * CM_TO_DXA) - (useCompactEssayMargins ? 540 : 200);
   const frameHeightPt = frameHeightDxa / 20;
 
   const buildTableXml = (lines, tblOpts = {}) => {
@@ -1922,6 +1922,7 @@ function buildUfmCoverPairOoxml(opts) {
       leadingRunXml = ""
     } = tblOpts;
 
+    const innerWidthPt = Math.max(240, (tableWidthDxa - leftMar - rightMar) / 20);
     const flexIdx = lines.findIndex((x) => x.isFlexSpacer);
     if (flexIdx !== -1) {
       const flexItem = lines[flexIdx];
@@ -1936,12 +1937,23 @@ function buildUfmCoverPairOoxml(opts) {
             ? item.runs.map((r) => r.text || "").join(" ")
             : (item.text || "");
           const s = item.size || 13;
-          const cpl = s >= 16 ? 40 : Math.round(40 * (16 / s));
-          const wl = Math.max(1, Math.ceil(lineText.length / Math.max(18, cpl)));
-          return acc + wl * (s * 1.32) + (item.before || 0) + (item.after || 0);
+          // Ước lượng sát chiều rộng ký tự trung bình Times New Roman để dòng cuối bám đáy khung chuẩn
+          const avgCharPt = item.bold ? s * 0.58 : s * 0.50;
+          const cpl = Math.max(20, Math.floor(innerWidthPt / avgCharPt));
+          const segments = String(lineText).split(/\r?\n/);
+          const wl = segments.reduce((sum, seg) => sum + Math.max(1, Math.ceil(seg.length / cpl)), 0);
+          const lineMult = (item.lineTwips || 312) / 240;
+          return acc + wl * (s * Math.max(1.08, lineMult * 0.96)) + (item.before || 0) + (item.after || 0);
         }, 0);
-      flexItem.after = Math.max(24, Math.round(frameHeightPt - usedWithoutFlex - 28));
+      flexItem.after = Math.max(18, Math.round(frameHeightPt - usedWithoutFlex - 20));
     }
+
+    const renderTextWithLineBreaks = (txt) => {
+      const parts = String(txt || "").split(/\r?\n/);
+      return parts
+        .map((part, pIdx) => (pIdx > 0 ? "<w:br/>" : "") + `<w:t xml:space="preserve">${escapeXml(part)}</w:t>`)
+        .join("");
+    };
 
     const parasXml = lines
       .map((item, idx) => {
@@ -1990,7 +2002,7 @@ function buildUfmCoverPairOoxml(opts) {
                 `<w:color w:val="000000"/>` +
                 `<w:sz w:val="${szHalfPt}"/><w:szCs w:val="${szHalfPt}"/>` +
               `</w:rPr>` +
-              `<w:t xml:space="preserve">${escapeXml(item.text)}</w:t>` +
+              renderTextWithLineBreaks(item.text) +
             `</w:r>`;
         }
 
@@ -2222,11 +2234,12 @@ function buildUfmCoverPairOoxml(opts) {
         '</pkg:part>'
       : "";
 
+    const isLongEssayTitle = titleText.length > 100;
     const essayLines = [
       { text: "TRƯỜNG ĐẠI HỌC TÀI CHÍNH – MARKETING", size: 14, bold: true, after: 4 },
-      { text: unitUpper, size: 14, bold: true, after: 44 },
-      { text: authorText, size: 13.5, bold: true, after: 56 },
-      { text: titleText, size: 16, bold: true, after: 68 },
+      { text: unitUpper, size: 14, bold: true, after: isLongEssayTitle ? 28 : 44 },
+      { text: authorText, size: 13.5, bold: true, after: isLongEssayTitle ? 36 : 56 },
+      { text: titleText, size: isLongEssayTitle ? 15 : 16, bold: true, after: isLongEssayTitle ? 40 : 68 },
       { text: `TIỂU LUẬN MÔN ${courseText}`, size: 13.5, bold: true, after: 8 },
       { text: `Giảng viên bộ môn: ${advisorText}`, size: 13.5, bold: true, isFlexSpacer: true },
       { text: `TP. HỒ CHÍ MINH - ${year || "2026"}`, size: 13, bold: true, after: 0 }
@@ -2235,10 +2248,10 @@ function buildUfmCoverPairOoxml(opts) {
       borderVal: hasBorderImg ? "none" : "double",
       borderColor: hasBorderImg ? "000000" : "0B4EA2",
       borderSz: hasBorderImg ? "0" : "16",
-      topMar: 960,
-      bottomMar: 440,
-      leftMar: 120,
-      rightMar: 120,
+      topMar: 1080,
+      bottomMar: 380,
+      leftMar: 320,
+      rightMar: 320,
       leadingRunXml: borderDrawingXml
     });
     const fullEssayOoxml = wrapPkg(essayTblXml, extraBorderPartsXml);
@@ -2367,23 +2380,13 @@ async function insertUfmCovers() {
       if (isSingleCover) {
         if (state.coverTables.length > 0) {
           isUpdated = true;
-          const firstTbl = state.coverTables[0];
-          const lastTbl = state.coverTables[state.coverTables.length - 1];
-          if (state.coverTables.length > 1) {
-            try {
-              firstTbl.getRange().expandTo(lastTbl.getRange()).insertOoxml(mainCoverOoxml, Word.InsertLocation.replace);
-              await context.sync();
-            } catch (expandErr) {
-              firstTbl.getRange().insertOoxml(mainCoverOoxml, Word.InsertLocation.replace);
-              for (let k = state.coverTables.length - 1; k >= 1; k--) {
-                try { state.coverTables[k].delete(); } catch (e) {}
-              }
-              await context.sync();
-            }
-          } else {
-            firstTbl.getRange().insertOoxml(mainCoverOoxml, Word.InsertLocation.replace);
-            await context.sync();
+          // Xóa bảng bìa cũ rồi chèn lại ở đầu body để không kế thừa viền/lề/kiểu bảng của mẫu bìa trước đó
+          for (let k = state.coverTables.length - 1; k >= 0; k--) {
+            try { state.coverTables[k].delete(); } catch (e) {}
           }
+          await context.sync();
+          body.insertOoxml(mainCoverOoxml, Word.InsertLocation.start);
+          await context.sync();
           await ensureCoverSectionsSplit(context, doc);
         } else {
           body.insertBreak(Word.BreakType.sectionNext, Word.InsertLocation.start);
@@ -5517,6 +5520,32 @@ function patchCleanBlankPagesOoxml(pkgXmlStr, opts = {}) {
     sections.push({ blocks: curBlocks, isTrailing: true });
   }
 
+  const setWAttr = (el, localName, val) => {
+    if (W_NS) el.setAttributeNS(W_NS, "w:" + localName, val);
+    else el.setAttribute("w:" + localName, val);
+  };
+  const makeWEl = (localName) =>
+    W_NS ? docXml.createElementNS(W_NS, "w:" + localName) : docXml.createElement("w:" + localName);
+
+  const PPR_ORDER_CLEAN = [
+    "pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr", "widowControl",
+    "numPr", "suppressLineNumbers", "pBdr", "shd", "tabs", "suppressAutoHyphens",
+    "kinsoku", "wordWrap", "overflowPunct", "topLinePunct", "autoSpaceDE", "autoSpaceDN",
+    "bidi", "adjustRightInd", "snapToGrid", "spacing", "ind", "contextualSpacing",
+    "mirrorIndents", "suppressOverlap", "jc", "textDirection", "textAlignment",
+    "textboxTightWrap", "outlineLvl", "divId", "cnfStyle", "rPr", "sectPr", "pPrChange"
+  ];
+  const insertPprChildOrdered = (pPr, newEl) => {
+    const idx = PPR_ORDER_CLEAN.indexOf(newEl.localName);
+    for (const ch of Array.from(pPr.children || [])) {
+      if (PPR_ORDER_CLEAN.indexOf(ch.localName) > idx) {
+        pPr.insertBefore(newEl, ch);
+        return;
+      }
+    }
+    pPr.appendChild(newEl);
+  };
+
   let removedCount = 0;
   const removeNode = (node) => {
     if (node && node.parentNode) {
@@ -5530,6 +5559,61 @@ function patchCleanBlankPagesOoxml(pkgXmlStr, opts = {}) {
         br.parentNode.removeChild(br);
         removedCount++;
       }
+    }
+  };
+  const stripPageBreakBefore = (pEl) => {
+    const pPr = Array.from(pEl.children || []).find((c) => c.localName === "pPr");
+    if (!pPr) return;
+    for (const pb of Array.from(pPr.children || []).filter((c) => c.localName === "pageBreakBefore")) {
+      pPr.removeChild(pb);
+      removedCount++;
+    }
+  };
+  // Thu nhỏ đoạn rỗng giữ <w:sectPr/> sau bảng Bìa xuống 1pt để không bị tràn thành 1 trang trắng thừa (Page 2)
+  const shrinkEmptySectPrPara = (pEl) => {
+    if (!pEl || pEl.localName !== "p") return;
+    let pPr = Array.from(pEl.children || []).find((c) => c.localName === "pPr");
+    if (!pPr) {
+      pPr = makeWEl("pPr");
+      pEl.insertBefore(pPr, pEl.firstChild);
+    }
+    stripPageBreakBefore(pEl);
+    let spEl = Array.from(pPr.children || []).find((c) => c.localName === "spacing");
+    const alreadyCompact =
+      spEl &&
+      getAttrVal(spEl, "line") === "20" &&
+      getAttrVal(spEl, "lineRule") === "exact" &&
+      (getAttrVal(spEl, "after") === "0" || getAttrVal(spEl, "after") === "");
+    if (!spEl) {
+      spEl = makeWEl("spacing");
+      insertPprChildOrdered(pPr, spEl);
+    }
+    setWAttr(spEl, "before", "0");
+    setWAttr(spEl, "after", "0");
+    setWAttr(spEl, "line", "20");
+    setWAttr(spEl, "lineRule", "exact");
+
+    let rPr = Array.from(pPr.children || []).find((c) => c.localName === "rPr");
+    if (!rPr) {
+      rPr = makeWEl("rPr");
+      insertPprChildOrdered(pPr, rPr);
+    }
+    let szEl = Array.from(rPr.children || []).find((c) => c.localName === "sz");
+    const szCompact = szEl && getAttrVal(szEl, "val") === "2";
+    if (!szEl) {
+      szEl = makeWEl("sz");
+      rPr.appendChild(szEl);
+    }
+    setWAttr(szEl, "val", "2");
+    let szCsEl = Array.from(rPr.children || []).find((c) => c.localName === "szCs");
+    if (!szCsEl) {
+      szCsEl = makeWEl("szCs");
+      rPr.appendChild(szCsEl);
+    }
+    setWAttr(szCsEl, "val", "2");
+
+    if (!alreadyCompact || !szCompact) {
+      removedCount++;
     }
   };
 
@@ -5554,7 +5638,7 @@ function patchCleanBlankPagesOoxml(pkgXmlStr, opts = {}) {
     if (secHasCover) {
       seenCover = true;
       inPostCoverZone = true;
-      // Gỡ ngắt trang rỗng dư ở cuối Section bìa (nếu nằm sau bảng bìa)
+      // Gỡ ngắt trang rỗng dư & thu nhỏ đoạn giữ <w:sectPr/> sau bảng bìa để không tràn thành trang trắng Page 2
       let lastVisIdx = -1;
       for (let i = active.length - 1; i >= 0; i--) {
         if (active[i].hasVisible) { lastVisIdx = i; break; }
@@ -5564,6 +5648,7 @@ function patchCleanBlankPagesOoxml(pkgXmlStr, opts = {}) {
         if (!b.isPara || b.hasVisible) continue;
         if (b.hasSectPr) {
           stripInlinePageBreaks(b.el);
+          shrinkEmptySectPrPara(b.el);
         } else {
           removeNode(b.el);
         }
@@ -5580,12 +5665,10 @@ function patchCleanBlankPagesOoxml(pkgXmlStr, opts = {}) {
           const b = active[i];
           if (b.hasSectPr) {
             stripInlinePageBreaks(b.el);
+            shrinkEmptySectPrPara(b.el);
           } else {
             removeNode(b.el);
           }
-        }
-        if (sec.isTrailing && active.every((b) => !b.hasSectPr)) {
-          // Nếu là trang trắng cuối trước khi hết file mà không có sectPr đóng, chỉ giữ 1 đoạn rỗng nếu chưa có
         }
       } else {
         // Xóa sạch trang trắng dư (trang thứ 2, 3... sau bìa, trang trắng đầu file khi xóa bìa tay, hoặc section rỗng thừa)
@@ -5614,6 +5697,12 @@ function patchCleanBlankPagesOoxml(pkgXmlStr, opts = {}) {
         }
       } else {
         removeNode(b.el);
+      }
+    }
+    if (seenCover && inPostCoverZone && firstVisIdx >= 0 && active[firstVisIdx]?.isPara) {
+      const firstVisEl = active[firstVisIdx].el;
+      if (keptCoverBlank || !keepOneAfterCover) {
+        stripPageBreakBefore(firstVisEl);
       }
     }
     inPostCoverZone = false;
